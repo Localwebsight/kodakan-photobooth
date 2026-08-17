@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>KODAKAN — Photobooth</title>
+<style>
+  :root{
+    --bg:#120C1E;
+    --panel:#1D1330;
+    --panel-2:#241a3a;
+    --pink:#FF3E7F;
+    --cyan:#29E7CD;
+    --amber:#FFC857;
+    --cream:#F5ECD9;
+    --muted:#B8A9CE;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--cream);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh; overflow-x:hidden;}
+
+  .noise{position:fixed;inset:0;pointer-events:none;opacity:.035;z-index:1;
+    background-image:radial-gradient(circle,#fff 1px,transparent 1px);
+    background-size:3px 3px;}
+
+  header{padding:22px 20px 8px; text-align:center; position:relative; z-index:2;}
+  .brand{
+    font-weight:800; letter-spacing:.14em; font-size:clamp(28px,6vw,44px);
+    text-transform:uppercase; color:var(--cream); margin:0;
+    text-shadow:0 0 14px rgba(255,62,127,.55), 0 0 28px rgba(41,231,205,.25);
+  }
+  .brand span{color:var(--pink);}
+  .tagline{color:var(--muted); font-size:12.5px; letter-spacing:.08em; margin-top:4px; text-transform:uppercase;}
+
+  .layout{
+    display:grid; grid-template-columns: 1fr; gap:18px;
+    max-width:1180px; margin:0 auto; padding:14px 16px 60px; position:relative; z-index:2;
+  }
+  @media(min-width:900px){
+    .layout{grid-template-columns: 1.5fr 1fr;}
+  }
+
+  /* ---- Booth (camera) ---- */
+  .booth{
+    background:var(--panel); border-radius:20px; padding:14px;
+    position:relative; box-shadow:0 20px 50px rgba(0,0,0,.45);
+  }
+  .bulbs{
+    position:absolute; inset:6px; border-radius:16px; pointer-events:none;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.03);
+  }
+  .bulb{
+    position:absolute; width:7px; height:7px; border-radius:50%;
+    background:var(--amber); box-shadow:0 0 6px 2px var(--amber);
+    animation: twinkle 1.6s ease-in-out infinite;
+  }
+  @keyframes twinkle{
+    0%,100%{opacity:.25; transform:scale(.8);}
+    50%{opacity:1; transform:scale(1.1);}
+  }
+
+  .viewfinder{
+    position:relative; border-radius:14px; overflow:hidden; background:#000;
+    aspect-ratio:4/3; display:flex; align-items:center; justify-content:center;
+  }
+  video{width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block;}
+  canvas.hidden-canvas{display:none;}
+
+  .cam-placeholder{color:var(--muted); text-align:center; padding:24px; font-size:14px; line-height:1.6;}
+  .cam-placeholder button{margin-top:10px;}
+
+  .flash-overlay{
+    position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none;
+    transition:opacity .08s ease-out;
+  }
+  .flash-overlay.on{opacity:.95; transition:opacity 0s;}
+
+  .countdown-num{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(70px,18vw,140px); font-weight:800; color:#fff;
+    text-shadow:0 0 30px rgba(0,0,0,.6); opacity:0; pointer-events:none;
+    transition:opacity .15s;
+  }
+  .countdown-num.show{opacity:1;}
+
+  .shot-badge{
+    position:absolute; top:10px; left:10px; background:rgba(0,0,0,.55);
+    color:var(--cyan); font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+    padding:5px 10px; border-radius:20px; z-index:3;
+  }
+
+  /* ---- controls ---- */
+  .controls-row{display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; align-items:center;}
+  .swatch-group{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  .group-label{font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-top:16px; display:block;}
+
+  button{
+    font-family:inherit; border:none; cursor:pointer; border-radius:11px;
+    padding:11px 16px; font-size:13.5px; font-weight:600; letter-spacing:.02em;
+    transition:transform .1s ease, filter .15s ease; color:var(--cream);
+    background:var(--panel-2);
+  }
+  button:active{transform:scale(.96);}
+  button:disabled{opacity:.4; cursor:not-allowed;}
+
+  .btn-primary{background:linear-gradient(135deg,var(--pink),#ff6f9c); color:#1a0f1f; font-weight:800;}
+  .btn-primary:hover{filter:brightness(1.08);}
+  .btn-ghost{background:transparent; box-shadow:inset 0 0 0 1.5px rgba(184,169,206,.35);}
+  .btn-ghost:hover{box-shadow:inset 0 0 0 1.5px var(--cyan);}
+  .btn-icon{padding:11px 13px;}
+
+  .chip{
+    background:var(--panel-2); border-radius:30px; padding:8px 14px; font-size:12.5px;
+    color:var(--muted); box-shadow:inset 0 0 0 1.5px transparent; cursor:pointer;
+  }
+  .chip.active{color:var(--bg); background:var(--cyan); font-weight:700;}
+
+  .toggle-row{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); margin-top:14px;}
+  .toggle-row input{accent-color:var(--pink); width:16px; height:16px;}
+
+  .cam-select{
+    width:100%; margin-top:8px; background:var(--panel-2); color:var(--cream); border:none;
+    border-radius:11px; padding:11px 14px; font-size:13.5px; font-family:inherit;
+    box-shadow:inset 0 0 0 1.5px rgba(184,169,206,.25);
+  }
+
+  .printer-row{display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap;}
+  .copies-field{display:flex; align-items:center; gap:0; background:var(--panel-2); border-radius:11px; overflow:hidden;}
+  .copies-field button{border-radius:0; padding:10px 14px; background:transparent; font-size:16px; font-weight:800;}
+  .copies-field input{
+    width:52px; text-align:center; background:transparent; border:none; color:var(--cream);
+    font-size:15px; font-weight:700; font-family:inherit; -moz-appearance:textfield;
+  }
+  .copies-field input::-webkit-outer-spin-button, .copies-field input::-webkit-inner-spin-button{
+    -webkit-appearance:none; margin:0;
+  }
+  .copies-label{font-size:12px; color:var(--muted);}
+
+  /* ---- sidebar ---- */
+  .side{display:flex; flex-direction:column; gap:16px;}
+  .panel-box{background:var(--panel); border-radius:20px; padding:16px 16px 18px;}
+  .panel-title{font-size:13px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:0 0 12px;}
+
+  .gallery{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-height:420px; overflow-y:auto; padding-right:2px;}
+  .gallery::-webkit-scrollbar{width:5px;}
+  .gallery::-webkit-scrollbar-thumb{background:var(--panel-2); border-radius:10px;}
+  .thumb{
+    position:relative; border-radius:9px; overflow:hidden; aspect-ratio:1/1; background:#000;
+    box-shadow:0 4px 10px rgba(0,0,0,.35);
+  }
+  .thumb img{width:100%; height:100%; object-fit:cover; display:block;}
+  .thumb .thumb-actions{
+    position:absolute; inset:0; background:rgba(10,6,18,.72); display:flex; align-items:center; justify-content:center;
+    gap:6px; opacity:0; transition:opacity .15s;
+  }
+  .thumb:hover .thumb-actions, .thumb:active .thumb-actions{opacity:1;}
+  .thumb-actions button{padding:6px 8px; font-size:11px; border-radius:8px;}
+  .empty-gallery{color:var(--muted); font-size:12.5px; text-align:center; padding:30px 10px; line-height:1.6;}
+
+  footer{text-align:center; color:var(--muted); font-size:11px; padding:10px 16px 30px; letter-spacing:.04em; position:relative; z-index:2;}
+
+  /* ---- print ---- */
+  #print-area{display:none;}
+  @media print{
+    body *{visibility:hidden;}
+    #print-area, #print-area *{visibility:visible;}
+    #print-area{display:block !important; position:absolute; top:0; left:0; width:100%;}
+    #print-area img{width:100%; height:auto; display:block;}
+    @page{margin:6mm;}
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+
+<header>
+  <p class="brand">KODA<span>KAN</span></p>
+  <p class="tagline">Offline Photobooth · Capture · Filter · Print</p>
+</header>
+
+<div class="layout">
+  <!-- BOOTH -->
+  <div class="booth">
+    <div class="bulbs" id="bulbs"></div>
+    <div class="viewfinder" id="viewfinder">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="cam-placeholder" id="camPlaceholder" style="display:none;">
+        Kailangan ng camera access para gumana ang photobooth.<br>
+        <button class="btn-primary" id="retryCam">Payagan ang Camera</button>
+      </div>
+      <div class="flash-overlay" id="flash"></div>
+      <div class="countdown-num" id="countdownNum"></div>
+      <div class="shot-badge" id="shotBadge" style="display:none;"></div>
+    </div>
+
+    <div class="controls-row">
+      <button class="btn-primary" id="btnSingle">📸 Kumuha ng Litrato</button>
+      <button class="btn-primary" id="btnStrip" style="background:linear-gradient(135deg,var(--cyan),#5be8d0); color:#0b1a17;">🎞️ 4-Shot Strip</button>
+      <button class="btn-icon btn-ghost" id="btnFlip" title="Switch camera">🔄</button>
+    </div>
+
+    <span class="group-label">Camera Source</span>
+    <select id="cameraSelect" class="cam-select"></select>
+
+    <span class="group-label">Printer</span>
+    <div class="printer-row">
+      <div class="copies-field">
+        <button class="btn-icon btn-ghost" id="copiesMinus">−</button>
+        <input type="number" id="copiesInput" value="1" min="1" max="50">
+        <button class="btn-icon btn-ghost" id="copiesPlus">+</button>
+      </div>
+      <span class="copies-label">kopya kada print</span>
+    </div>
+
+    <span class="group-label">Filter</span>
+    <div class="swatch-group" id="filterGroup"></div>
+
+    <span class="group-label">Frame</span>
+    <div class="swatch-group" id="frameGroup"></div>
+
+    <label class="toggle-row">
+      <input type="checkbox" id="autoPrint"> Awtomatikong i-print pagkatapos kumuha
+    </label>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="side">
+    <div class="panel-box">
+      <p class="panel-title">Gallery (<span id="galCount">0</span>)</p>
+      <div class="gallery" id="gallery">
+        <div class="empty-gallery" style="grid-column:1/-1;">Wala pang litrato. Pindutin ang capture button para magsimula.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>Gumagana nang offline once na-load na ang page sa browser mo. Walang litratong umaalis sa device mo.</footer>
+
+<canvas class="hidden-canvas" id="workCanvas"></canvas>
+<canvas class="hidden-canvas" id="stripCanvas"></canvas>
+<div id="print-area"></div>
+
+<script>
+(function(){
+  const video = document.getElementById('video');
+  const camPlaceholder = document.getElementById('camPlaceholder');
+  const flash = document.getElementById('flash');
+  const countdownNum = document.getElementById('countdownNum');
+  const shotBadge = document.getElementById('shotBadge');
+  const gallery = document.getElementById('gallery');
+  const galCount = document.getElementById('galCount');
+  const workCanvas = document.getElementById('workCanvas');
+  const stripCanvas = document.getElementById('stripCanvas');
+  const printArea = document.getElementById('print-area');
+  const autoPrintChk = document.getElementById('autoPrint');
+  const bulbsEl = document.getElementById('bulbs');
+
+  let currentStream = null;
+  let facingMode = 'user';
+  let currentFilter = 'none';
+  let currentFrame = 'classic';
+  let items = []; // {id, dataUrl, type}
+  let busy = false;
+  let selectedDeviceId = null;
+  const cameraSelect = document.getElementById('cameraSelect');
+  const copiesInput = document.getElementById('copiesInput');
+  document.getElementById('copiesMinus').onclick = ()=>{
+    copiesInput.value = Math.max(1, (parseInt(copiesInput.value)||1) - 1);
+  };
+  document.getElementById('copiesPlus').onclick = ()=>{
+    copiesInput.value = Math.min(50, (parseInt(copiesInput.value)||1) + 1);
+  };
+
+  // ---- decorative bulbs around the booth border ----
+  (function makeBulbs(){
+    const positions = [];
+    const count = 26;
+    for(let i=0;i<count;i++){
+      const t = i/count;
+      let x, y;
+      if(t < .25){ x = t/.25*100; y = 0; }
+      else if(t < .5){ x = 100; y = (t-.25)/.25*100; }
+      else if(t < .75){ x = 100-((t-.5)/.25*100); y = 100; }
+      else { x = 0; y = 100-((t-.75)/.25*100); }
+      positions.push([x,y]);
+    }
+    positions.forEach(([x,y],i)=>{
+      const b = document.createElement('div');
+      b.className='bulb';
+      b.style.left = x+'%';
+      b.style.top = y+'%';
+      b.style.animationDelay = (i*0.08)+'s';
+      bulbsEl.appendChild(b);
+    });
+  })();
+
+  // ---- filters ----
+  const FILTERS = [
+    {id:'none', label:'Normal', css:'none'},
+    {id:'bw', label:'B&W', css:'grayscale(1) contrast(1.05)'},
+    {id:'sepia', label:'Sepia', css:'sepia(.65) contrast(1.05) saturate(1.2)'},
+    {id:'vivid', label:'Vivid', css:'saturate(1.6) contrast(1.12)'},
+    {id:'cool', label:'Cool', css:'hue-rotate(180deg) saturate(1.3) brightness(1.05)'},
+    {id:'vintage', label:'Vintage', css:'sepia(.35) contrast(.9) brightness(1.05) saturate(1.1)'},
+    {id:'noir', label:'Noir', css:'grayscale(1) contrast(1.4) brightness(.9)'},
+  ];
+  const FRAMES = [
+    {id:'none', label:'Walang Frame'},
+    {id:'classic', label:'Classic White'},
+    {id:'polaroid', label:'Polaroid'},
+    {id:'neon', label:'Neon'},
+  ];
+
+  const filterGroup = document.getElementById('filterGroup');
+  FILTERS.forEach(f=>{
+    const c = document.createElement('div');
+    c.className='chip'+(f.id==='none'?' active':'');
+    c.textContent = f.label;
+    c.dataset.id = f.id;
+    c.onclick = ()=>{
+      currentFilter = f.id;
+      [...filterGroup.children].forEach(ch=>ch.classList.remove('active'));
+      c.classList.add('active');
+      video.style.filter = f.css;
+    };
+    filterGroup.appendChild(c);
+  });
+
+  const frameGroup = document.getElementById('frameGroup');
+  FRAMES.forEach(fr=>{
+    const c = document.createElement('div');
+    c.className='chip'+(fr.id==='classic'?' active':'');
+    c.textContent = fr.label;
+    c.dataset.id = fr.id;
+    c.onclick = ()=>{
+      currentFrame = fr.id;
+      [...frameGroup.children].forEach(ch=>ch.classList.remove('active'));
+      c.classList.add('active');
+    };
+    frameGroup.appendChild(c);
+  });
+
+  function getFilterCss(id){
+    return (FILTERS.find(f=>f.id===id)||FILTERS[0]).css;
+  }
+
+  // ---- camera ----
+  async function listDevices(){
+    try{
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d=>d.kind==='videoinput');
+      cameraSelect.innerHTML = '';
+      if(cams.length===0){
+        const opt = document.createElement('option');
+        opt.textContent = 'Walang nakitang camera';
+        cameraSelect.appendChild(opt);
+        return;
+      }
+      cams.forEach((d,i)=>{
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || ('Camera '+(i+1));
+        cameraSelect.appendChild(opt);
+      });
+      if(selectedDeviceId){
+        cameraSelect.value = selectedDeviceId;
+      }
+    }catch(e){ /* enumerate may fail before permission; ignore */ }
+  }
+  cameraSelect.onchange = ()=>{
+    selectedDeviceId = cameraSelect.value;
+    startCamera();
+  };
+
+  async function startCamera(){
+    stopCamera();
+    try{
+      const constraints = { audio:false, video:{ width:{ideal:1280}, height:{ideal:960} } };
+      if(selectedDeviceId){
+        constraints.video.deviceId = { exact: selectedDeviceId };
+      } else {
+        constraints.video.facingMode = facingMode;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      currentStream = stream;
+      video.srcObject = stream;
+      const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings ? track.getSettings() : {};
+      selectedDeviceId = settings.deviceId || selectedDeviceId;
+      video.style.transform = (facingMode==='user' && !selectedDeviceId) ? 'scaleX(-1)' : (settings.facingMode==='environment' ? 'scaleX(1)' : 'scaleX(-1)');
+      camPlaceholder.style.display='none';
+      video.style.display='block';
+      await listDevices();
+      if(selectedDeviceId) cameraSelect.value = selectedDeviceId;
+    }catch(err){
+      camPlaceholder.style.display='flex';
+      camPlaceholder.style.flexDirection='column';
+      camPlaceholder.style.alignItems='center';
+      camPlaceholder.style.justifyContent='center';
+      camPlaceholder.style.position='absolute';
+      camPlaceholder.style.inset='0';
+      video.style.display='none';
+      await listDevices();
+    }
+  }
+  function stopCamera(){
+    if(currentStream){ currentStream.getTracks().forEach(t=>t.stop()); currentStream=null; }
+  }
+  document.getElementById('retryCam').onclick = startCamera;
+  document.getElementById('btnFlip').onclick = ()=>{
+    selectedDeviceId = null;
+    facingMode = facingMode==='user' ? 'environment' : 'user';
+    startCamera();
+  };
+  navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', listDevices);
+
+  // ---- countdown + flash ----
+  function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+  async function runCountdown(seconds){
+    for(let n=seconds; n>=1; n--){
+      countdownNum.textContent = n;
+      countdownNum.classList.add('show');
+      await wait(700);
+      countdownNum.classList.remove('show');
+      await wait(150);
+    }
+    flash.classList.add('on');
+    await wait(90);
+    flash.classList.remove('on');
+  }
+
+  // ---- draw one frame from video into a fresh canvas, applying filter + frame decoration ----
+  function drawShot(frameStyle){
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 480;
+    if(!video.videoWidth || !video.videoHeight){
+      console.warn('Video dimensions not ready yet, using fallback size.');
+    }
+    const c = document.createElement('canvas');
+    const border = frameStyle==='none' ? 0 : Math.round(vw*0.035);
+    const bottomExtra = frameStyle==='polaroid' ? Math.round(vh*0.16) : 0;
+    c.width = vw + border*2;
+    c.height = vh + border*2 + bottomExtra;
+    const ctx = c.getContext('2d');
+
+    // background (frame color)
+    if(frameStyle==='classic'){ ctx.fillStyle = '#F5ECD9'; ctx.fillRect(0,0,c.width,c.height); }
+    else if(frameStyle==='polaroid'){ ctx.fillStyle = '#FBF7EE'; ctx.fillRect(0,0,c.width,c.height); }
+    else if(frameStyle==='neon'){
+      ctx.fillStyle = '#120C1E'; ctx.fillRect(0,0,c.width,c.height);
+      const grad = ctx.createLinearGradient(0,0,c.width,c.height);
+      grad.addColorStop(0,'#FF3E7F'); grad.addColorStop(1,'#29E7CD');
+      ctx.strokeStyle = grad; ctx.lineWidth = Math.max(4, border*0.35);
+      ctx.strokeRect(border*0.3, border*0.3, c.width-border*0.6, c.height-border*0.6-bottomExtra);
+    } else {
+      ctx.fillStyle = '#000'; ctx.fillRect(0,0,c.width,c.height);
+    }
+
+    ctx.save();
+    ctx.filter = getFilterCss(currentFilter);
+    if(facingMode==='user'){
+      ctx.translate(border+vw, border);
+      ctx.scale(-1,1);
+      ctx.drawImage(video, 0, 0, vw, vh);
+    } else {
+      ctx.drawImage(video, border, border, vw, vh);
+    }
+    ctx.restore();
+
+    if(frameStyle==='polaroid'){
+      ctx.fillStyle = '#5B4A70';
+      ctx.font = '600 '+(Math.round(vh*0.045))+'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('KODAKAN · '+new Date().toLocaleDateString(), c.width/2, vh+border+bottomExtra*0.6);
+    }
+    return c;
+  }
+
+  function canvasToItem(canvas, type){
+    return { id: Date.now()+Math.random(), dataUrl: canvas.toDataURL('image/jpeg',0.92), type };
+  }
+
+  function addToGallery(item){
+    items.unshift(item);
+    renderGallery();
+    if(autoPrintChk.checked) printItem(item);
+  }
+
+  function renderGallery(){
+    galCount.textContent = items.length;
+    if(items.length===0){
+      gallery.innerHTML = '<div class="empty-gallery" style="grid-column:1/-1;">Wala pang litrato. Pindutin ang capture button para magsimula.</div>';
+      return;
+    }
+    gallery.innerHTML = '';
+    items.forEach(it=>{
+      const div = document.createElement('div');
+      div.className='thumb';
+      div.innerHTML = `
+        <img src="${it.dataUrl}" alt="capture">
+        <div class="thumb-actions">
+          <button class="btn-icon" title="Download" data-act="dl">⬇️</button>
+          <button class="btn-icon" title="Print" data-act="print">🖨️</button>
+          <button class="btn-icon" title="Delete" data-act="del">✕</button>
+        </div>`;
+      div.querySelector('[data-act="dl"]').onclick = ()=>downloadItem(it);
+      div.querySelector('[data-act="print"]').onclick = ()=>printItem(it);
+      div.querySelector('[data-act="del"]').onclick = ()=>{
+        items = items.filter(x=>x.id!==it.id);
+        renderGallery();
+      };
+      gallery.appendChild(div);
+    });
+  }
+
+  function downloadItem(it){
+    const a = document.createElement('a');
+    a.href = it.dataUrl;
+    a.download = 'kodakan-'+it.type+'-'+it.id+'.jpg';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function printItem(it){
+    const copies = Math.max(1, Math.min(50, parseInt(copiesInput.value)||1));
+    let html = '';
+    for(let i=0;i<copies;i++){
+      const last = i===copies-1;
+      html += '<div style="'+(last?'':'page-break-after:always;')+'"><img src="'+it.dataUrl+'"></div>';
+    }
+    printArea.innerHTML = html;
+    setTimeout(()=>window.print(), 60);
+  }
+
+  // ---- single capture ----
+  async function captureSingle(){
+    if(busy || !currentStream) return;
+    busy = true;
+    document.getElementById('btnSingle').disabled = true;
+    document.getElementById('btnStrip').disabled = true;
+    try{
+      await runCountdown(3);
+      const canvas = drawShot(currentFrame);
+      addToGallery(canvasToItem(canvas,'single'));
+    }catch(err){
+      console.error('Capture error:', err);
+      alert('May error sa pagkuha ng litrato: '+err.message+'\n\nI-check ang browser console (F12) para sa detalye.');
+    }
+    document.getElementById('btnSingle').disabled = false;
+    document.getElementById('btnStrip').disabled = false;
+    busy = false;
+  }
+
+  // ---- 4-shot strip ----
+  async function captureStrip(){
+    if(busy || !currentStream) return;
+    busy = true;
+    document.getElementById('btnSingle').disabled = true;
+    document.getElementById('btnStrip').disabled = true;
+    shotBadge.style.display = 'block';
+
+    try{
+      const shots = [];
+      for(let i=1;i<=4;i++){
+        shotBadge.textContent = 'Shot '+i+' / 4';
+        await runCountdown(3);
+        shots.push(drawShot('none'));
+        if(i<4) await wait(500);
+      }
+      shotBadge.style.display = 'none';
+
+      // compose vertical strip
+      const w = shots[0].width;
+      const gap = Math.round(w*0.04);
+      const pad = Math.round(w*0.06);
+      const footer = Math.round(w*0.16);
+      const totalH = pad*2 + shots.reduce((s,c)=>s+c.height,0) + gap*(shots.length-1) + footer;
+      stripCanvas.width = w + pad*2;
+      stripCanvas.height = totalH;
+      const ctx = stripCanvas.getContext('2d');
+
+      if(currentFrame==='neon'){
+        ctx.fillStyle = '#120C1E'; ctx.fillRect(0,0,stripCanvas.width,stripCanvas.height);
+      } else {
+        ctx.fillStyle = '#F5ECD9'; ctx.fillRect(0,0,stripCanvas.width,stripCanvas.height);
+      }
+
+      let y = pad;
+      shots.forEach(s=>{
+        ctx.drawImage(s, pad, y);
+        y += s.height + gap;
+      });
+
+      if(currentFrame==='neon'){
+        const grad = ctx.createLinearGradient(0,0,stripCanvas.width,0);
+        grad.addColorStop(0,'#FF3E7F'); grad.addColorStop(1,'#29E7CD');
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = '#5B4A70';
+      }
+      ctx.font = '800 '+Math.round(w*0.075)+'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('KODAKAN', stripCanvas.width/2, totalH - footer*0.45);
+      ctx.font = '500 '+Math.round(w*0.045)+'px sans-serif';
+      ctx.fillText(new Date().toLocaleDateString(), stripCanvas.width/2, totalH - footer*0.15);
+
+      addToGallery(canvasToItem(stripCanvas,'strip'));
+    }catch(err){
+      console.error('Strip capture error:', err);
+      alert('May error sa pag-compose ng photo strip: '+err.message+'\n\nI-check ang browser console (F12) para sa detalye.');
+    }
+
+    shotBadge.style.display = 'none';
+    document.getElementById('btnSingle').disabled = false;
+    document.getElementById('btnStrip').disabled = false;
+    busy = false;
+  }
+
+  document.getElementById('btnSingle').onclick = captureSingle;
+  document.getElementById('btnStrip').onclick = captureStrip;
+
+  startCamera();
+})();
+</script>
+</body>
+</html>
